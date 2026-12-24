@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="description" content="爱君仪 MBM-IV101 经颅直流电刺激仪 (tDCS 家用版) Web Bluetooth 个人控制台" />
+  <title>爱君仪 MBM-IV101 · tDCS 个人控制台</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- 顶部栏 -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">tDCS</div>
+        <div class="brand-text">
+          <div class="brand-title">MBM-IV101 控制台</div>
+          <div class="brand-sub">爱君仪经颅直流电刺激仪 · 100~1300 μA · 1 μA 步进</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="wakeLockBadge" class="wake-badge desktop-only" title="屏幕防休眠已开启，防止锁屏断连蓝牙">常亮保护</span>
+        <div id="connStatusPill" class="status-pill">
+          <span class="dot"></span>
+          <span id="connStatusText">未连接</span>
+        </div>
+        <button id="btnConnectBle" class="btn btn-primary" type="button">连接蓝牙</button>
+        <button id="btnConnectSim" class="btn btn-outline desktop-only" type="button" title="无需真实设备，体验完整交互与告警效果">仿真演练</button>
+        <button id="btnDisconnect" class="btn btn-outline" type="button" disabled style="display: none;">断开</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 浏览器兼容性横幅 -->
+    <div id="envBanner" class="banner banner-warn hidden">
+      <div id="envBannerText"></div>
+    </div>
+
+    <!-- 仿真模式提示条 -->
+    <div id="simBanner" class="banner banner-warn hidden">
+      <div>
+        <strong>当前为仿真演练模式（未连接真实设备）</strong>：可演练处方下发、实时曲线与异常告警。
+      </div>
+      <div class="conn-actions">
+        <button id="btnSimNormal" class="btn btn-sm btn-outline" type="button">正常接触</button>
+        <button id="btnSimHighImp" class="btn btn-sm btn-outline" type="button">模拟高阻抗</button>
+        <button id="btnSimOpenCircuit" class="btn btn-sm btn-danger" type="button">模拟脱落 (99kΩ)</button>
+      </div>
+    </div>
+
+    <!-- 阻抗过高 / 开路紧急告警条 -->
+    <div id="impedanceAlertBanner" class="banner banner-danger hidden">
+      <div>
+        <strong>电极阻抗异常提醒</strong>：<span id="impedanceAlertDetail">检测到阻抗过高或电极未插牢，请检查刺激线连接并适当润湿电极海绵。</span>
+      </div>
+      <button id="btnAlertStop" class="btn btn-sm btn-danger" type="button">立即停止 (0,3)</button>
+    </div>
+
+    <!-- 桌面端主导航标签页 -->
+    <nav class="tabs" role="tablist" aria-label="功能分区">
+      <button class="tab-btn active" data-tab="control" role="tab" aria-selected="true" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        控制与监测
+      </button>
+      <button class="tab-btn" data-tab="presets" role="tab" aria-selected="false" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        电子处方
+      </button>
+      <button class="tab-btn" data-tab="history" role="tab" aria-selected="false" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        历史记录
+      </button>
+      <button class="tab-btn" data-tab="debug" role="tab" aria-selected="false" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        蓝牙调试与设置
+      </button>
+    </nav>
+
+    <!-- ==================== TAB 1: 控制与监测 ==================== -->
+    <section id="tab-control" class="tab-panel active">
+      <!-- 实时遥测四宫格 -->
+      <div class="telemetry-grid">
+        <div id="cardCurrent" class="metric-card">
+          <div class="metric-label">
+            <span>实测电流</span>
+            <span id="badgeWave" class="badge">tDCS</span>
+          </div>
+          <div class="metric-value tabular">
+            <span id="valCurrent">--</span><span class="metric-unit">μA</span>
+          </div>
+          <div class="progress-track"><div id="barCurrent" class="progress-fill accent"></div></div>
+          <div class="metric-meta">
+            <span>目标 <strong id="valTargetCurrent" class="tabular">1000</strong> μA</span>
+            <span>上限 1300</span>
+          </div>
+        </div>
+
+        <div id="cardImpedance" class="metric-card">
+          <div class="metric-label">
+            <span>电极阻抗</span>
+            <span id="badgeImpedance" class="badge">待检测</span>
+          </div>
+          <div class="metric-value tabular">
+            <span id="valImpedance">--</span><span class="metric-unit">kΩ</span>
+          </div>
+          <div class="progress-track"><div id="barImpedance" class="progress-fill good"></div></div>
+          <div class="metric-meta">
+            <span id="valImpedanceHint">参考 5 ~ 40 kΩ</span>
+          </div>
+        </div>
+
+        <div id="cardTimer" class="metric-card">
+          <div class="metric-label">
+            <span>剩余计时</span>
+            <span id="badgeTimerMode" class="badge">待启动</span>
+          </div>
+          <div class="metric-value mono">
+            <span id="valTimerRemain">20:00</span>
+          </div>
+          <div class="progress-track"><div id="barTimer" class="progress-fill"></div></div>
+          <div class="metric-meta">
+            <span>已跑 <strong id="valTimerElapsed" class="mono">00:00</strong></span>
+            <span>机报 <span id="valDeviceTime" class="mono">--</span>s</span>
+          </div>
+        </div>
+
+        <div id="cardDevice" class="metric-card">
+          <div class="metric-label">
+            <span>电压 / 状态</span>
+            <span id="badgeRunState" class="badge">离线</span>
+          </div>
+          <div class="metric-value metric-value-sm tabular">
+            <span id="valVoltage">--</span>
+          </div>
+          <div class="metric-meta" style="margin-top: auto;">
+            <span>编号 <span id="valSerial" class="mono">--</span></span>
+            <span id="valFirmware" class="mono">--</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 主操作区：左侧参数下发 + 右侧实时趋势 -->
+      <div class="main-grid">
+        <!-- 处方参数卡片 -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">处方参数下发</h2>
+              <div class="card-subtitle">自动按 ≤20 字节分包顺序写入设备</div>
+            </div>
+            <button id="btnSaveAsPreset" class="btn btn-sm btn-outline" type="button">存为处方</button>
+          </div>
+
+          <!-- 快捷预设条 -->
+          <div class="field-group">
+            <div class="field-header">
+              <span class="field-label">快捷电子处方</span>
+              <span class="field-hint">左右滑动选择</span>
+            </div>
+            <div id="quickPresetStrip" class="preset-strip"></div>
+          </div>
+
+          <!-- 刺激模式（默认锁定 tDCS） -->
+          <div id="modeFieldGroup" class="field-group" style="display: none;">
+            <div class="field-header">
+              <span class="field-label">设备刺激模式 (下行 ID)</span>
+              <span class="field-hint">MBM-IV101 为单通道 tDCS (ID=1)</span>
+            </div>
+            <select id="selectDeviceId" class="select">
+              <option value="1" selected>tDCS 经颅直流 (ID=1)</option>
+              <option value="3">tACS 交流 (ID=3 · 仅调试)</option>
+              <option value="4">CES (ID=4 · 仅调试)</option>
+            </select>
+          </div>
+
+          <!-- 电流调节 -->
+          <div class="field-group">
+            <div class="field-header">
+              <label class="field-label" for="inputCurrentUa">刺激电流 (μA)</label>
+              <span class="field-hint">100 ~ 1300 μA · 步进 1 μA</span>
+            </div>
+            <div class="current-control-row">
+              <input id="inputCurrentUa" class="input current-number-input mono" type="number" inputmode="numeric" min="100" max="1300" step="1" value="1000" />
+              <span style="font-weight: 700; color: var(--text-secondary);">μA</span>
+              <span id="valCurrentMa" class="badge badge-info mono" style="margin-left: auto;">1.000 mA</span>
+            </div>
+            <input id="sliderCurrentUa" type="range" min="100" max="1300" step="1" value="1000" aria-label="电流滑块" />
+            <div class="step-chips-grid-4" role="group" aria-label="电流微调">
+              <button class="chip" data-cur-delta="-100" type="button">-100</button>
+              <button class="chip" data-cur-delta="-50" type="button">-50</button>
+              <button class="chip" data-cur-delta="-10" type="button">-10</button>
+              <button class="chip" data-cur-delta="-1" type="button">-1</button>
+              <button class="chip" data-cur-delta="1" type="button">+1</button>
+              <button class="chip" data-cur-delta="10" type="button">+10</button>
+              <button class="chip" data-cur-delta="50" type="button">+50</button>
+              <button class="chip" data-cur-delta="100" type="button">+100</button>
+            </div>
+          </div>
+
+          <!-- 时长调节 -->
+          <div class="field-group">
+            <div class="field-header">
+              <label class="field-label" for="inputDurationSec">处方时长</label>
+              <span class="field-hint">60 ~ 3600 秒（1 ~ 60 分钟）</span>
+            </div>
+            <div class="current-control-row">
+              <input id="inputDurationMin" class="input mono" type="number" inputmode="numeric" min="1" max="60" step="1" value="20" style="width: 82px; text-align: center; font-weight: 700;" />
+              <span>分钟</span>
+              <input id="inputDurationSec" class="input mono" type="number" inputmode="numeric" min="60" max="3600" step="1" value="1200" style="width: 96px; text-align: center; margin-left: auto;" />
+              <span style="color: var(--text-muted);">秒</span>
+            </div>
+            <div class="step-chips-grid-3" role="group" aria-label="常用时长">
+              <button class="chip" data-dur-sec="300" type="button">5 分钟</button>
+              <button class="chip" data-dur-sec="600" type="button">10 分钟</button>
+              <button class="chip" data-dur-sec="900" type="button">15 分钟</button>
+              <button class="chip active" data-dur-sec="1200" type="button">20 分钟</button>
+              <button class="chip" data-dur-sec="1500" type="button">25 分钟</button>
+              <button class="chip" data-dur-sec="1800" type="button">30 分钟</button>
+            </div>
+          </div>
+
+          <!-- 下行分包预览 -->
+          <details class="packet-preview">
+            <summary>查看将发送的 BLE 分包（共 <span id="previewPktCount">3</span> 包）</summary>
+            <div style="margin-top: 6px; color: var(--text-muted);">
+              完整报文：<span id="previewFullFrame" class="mono" style="word-break: break-all;"></span>
+            </div>
+            <div id="previewPacketList" class="packet-list"></div>
+          </details>
+
+          <!-- 控制按钮 -->
+          <div class="action-primary-row">
+            <button id="btnSendNormal" class="btn btn-primary btn-lg" type="button" disabled>下发处方 (0,1)</button>
+            <button id="btnSendAutoStart" class="btn btn-accent btn-lg" type="button" disabled>自动启动 (0,2)</button>
+          </div>
+          <div class="action-secondary-row">
+            <button id="btnSendModify" class="btn btn-outline" type="button" disabled>修改参数 (0,4)</button>
+            <button id="btnSendImpedance" class="btn btn-outline" type="button" disabled>阻抗检测 (0,5)</button>
+          </div>
+          <button id="btnSendStop" class="btn btn-danger btn-lg btn-block" type="button" disabled>停止刺激 (0,3)</button>
+        </div>
+
+        <!-- 实时趋势与会话统计 -->
+        <div class="stack">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">实时电流与阻抗曲线</h2>
+                <div class="card-subtitle">左轴：电流 (μA) · 右轴：阻抗 (kΩ，40kΩ 以上红区)</div>
+              </div>
+              <div class="conn-actions">
+                <button id="btnManualSaveSession" class="btn btn-sm btn-outline" type="button">记入历史</button>
+                <button id="btnClearChart" class="btn btn-sm btn-ghost" type="button">清空</button>
+              </div>
+            </div>
+
+            <div class="chart-wrap">
+              <canvas id="telemetryCanvas"></canvas>
+            </div>
+
+            <div class="stats-row">
+              <div class="stat-mini">
+                <div class="stat-mini-label">均值电流</div>
+                <div id="statAvgCur" class="stat-mini-val tabular">-- μA</div>
+              </div>
+              <div class="stat-mini">
+                <div class="stat-mini-label">峰值电流</div>
+                <div id="statMaxCur" class="stat-mini-val tabular">-- μA</div>
+              </div>
+              <div class="stat-mini">
+                <div class="stat-mini-label">平均阻抗</div>
+                <div id="statAvgImp" class="stat-mini-val tabular">-- kΩ</div>
+              </div>
+              <div class="stat-mini">
+                <div class="stat-mini-label">上报帧数</div>
+                <div id="statFrameCount" class="stat-mini-val tabular">0 帧</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header" style="margin-bottom: 8px;">
+              <h2 class="card-title">快捷提示</h2>
+              <button id="btnGoDebug" class="btn btn-sm btn-outline" type="button">调试与设置</button>
+            </div>
+            <ol class="guide-steps">
+              <li>确认微信“华恒京兴”小程序未连接主机，点击顶部 <strong>连接蓝牙</strong> 选择 <code>DEV7</code>。</li>
+              <li>手机浏览器使用期间已自动开启<strong>屏幕防休眠保护</strong>，请尽量保持页面在前台避免蓝牙断连。</li>
+              <li>佩戴好润湿电极后，建议先点 <strong>阻抗检测 (0,5)</strong> 确认阻抗在 <code>5 ~ 40 kΩ</code> 再开始刺激。</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: 电子处方 ==================== -->
+    <section id="tab-presets" class="tab-panel">
+      <div class="card" style="margin-bottom: 14px;">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">新增 / 编辑电子处方</h2>
+            <div class="card-subtitle">保存在本机浏览器中，随时一键载入</div>
+          </div>
+          <button id="btnResetPresets" class="btn btn-sm btn-ghost" type="button">恢复默认</button>
+        </div>
+
+        <form id="presetForm" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end;">
+          <input id="presetEditId" type="hidden" value="" />
+          <div>
+            <label class="field-label" for="presetName">处方名称</label>
+            <input id="presetName" class="input" type="text" placeholder="如：日常 1mA 20分" required maxlength="30" />
+          </div>
+          <div>
+            <label class="field-label" for="presetCurrent">电流 (100~1300 μA)</label>
+            <input id="presetCurrent" class="input mono" type="number" inputmode="numeric" min="100" max="1300" step="1" value="1000" required />
+          </div>
+          <div>
+            <label class="field-label" for="presetMinutes">时长 (1~60 分钟)</label>
+            <input id="presetMinutes" class="input mono" type="number" inputmode="numeric" min="1" max="60" step="1" value="20" required />
+          </div>
+          <div>
+            <label class="field-label" for="presetNote">备注</label>
+            <input id="presetNote" class="input" type="text" placeholder="电极位置、感受等（选填）" maxlength="80" />
+          </div>
+          <div class="conn-actions">
+            <button id="btnPresetSubmit" class="btn btn-primary" type="submit">保存处方</button>
+            <button id="btnPresetCancel" class="btn btn-outline" type="button" style="display: none;">取消</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="presetsGrid" class="presets-grid"></div>
+    </section>
+
+    <!-- ==================== TAB 3: 历史记录 ==================== -->
+    <section id="tab-history" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">刺激历史记录</h2>
+            <div id="historySummary" class="card-subtitle">共 0 次记录</div>
+          </div>
+          <div class="conn-actions">
+            <button id="btnExportCsv" class="btn btn-sm btn-outline" type="button">导出 CSV</button>
+            <button id="btnExportJson" class="btn btn-sm btn-outline" type="button">导出 JSON</button>
+            <button id="btnClearHistory" class="btn btn-sm btn-ghost" type="button">清空</button>
+          </div>
+        </div>
+
+        <!-- 桌面端表格 -->
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>开始时间</th>
+                <th>模式</th>
+                <th>设定 / 均值电流</th>
+                <th>平均 / 最高阻抗</th>
+                <th>运行 / 设定时长</th>
+                <th>设备号</th>
+                <th>备注</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody"></tbody>
+          </table>
+        </div>
+
+        <!-- 手机端卡片列表 -->
+        <div id="historyCardList" class="history-card-list"></div>
+
+        <div id="historyEmpty" class="empty-state">暂无刺激记录。每次刺激结束后会自动保存，也可以在“控制”页手动记录。</div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: 蓝牙调试与协议设置 ==================== -->
+    <section id="tab-debug" class="tab-panel">
+      <div class="debug-grid">
+        <!-- 左列：连接与特征选择 -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">BLE 服务与特征配置</h2>
+              <div class="card-subtitle">已内置 MBM-IV101 (0x00FF) 及常见 BLE 串口服务 UUID</div>
+            </div>
+            <button id="btnConnectSimDebug" class="btn btn-sm btn-outline" type="button">仿真演练</button>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="inputCustomServices">自定义服务 UUID（选填，逗号或换行分隔）</label>
+            <textarea id="inputCustomServices" class="textarea mono" placeholder="已内置 DEV7 的 0x00FF；若更换其他主机且服务树为空，可在此补充 Service UUID"></textarea>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="inputNamePrefix">蓝牙名称前缀过滤（选填，例如 DEV）</label>
+            <input id="inputNamePrefix" class="input" type="text" placeholder="留空显示附近全部蓝牙设备；填 DEV 可只显示 DEV7" />
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="selectTxChar">写入特征 (TX · 下发命令)</label>
+            <select id="selectTxChar" class="select mono"></select>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="selectRxChar">通知特征 (RX · 接收设备上报)</label>
+            <select id="selectRxChar" class="select mono"></select>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="selectWriteMode">BLE 写入方式</label>
+            <select id="selectWriteMode" class="select">
+              <option value="auto">自动匹配（优先无响应写）</option>
+              <option value="withoutResponse">强制无响应写 (Write Without Response)</option>
+              <option value="withResponse">强制带响应写 (Write With Response)</option>
+            </select>
+          </div>
+
+          <div class="conn-actions" style="margin-bottom: 12px;">
+            <button id="btnRememberChars" class="btn btn-sm btn-primary" type="button">记住当前 TX/RX 特征</button>
+            <button id="btnReadSelectedChar" class="btn btn-sm btn-outline" type="button">读取当前 TX 特征</button>
+          </div>
+
+          <div class="field-label" style="margin-bottom: 6px;">已发现的服务与特征树</div>
+          <div id="serviceTree" class="service-tree">尚未连接设备。</div>
+        </div>
+
+        <!-- 右列：协议兼容与安全开关 -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">协议兼容性与手机保活选项</h2>
+              <div class="card-subtitle">已针对真机 DEV7 和移动端浏览器优化</div>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="selectTerminator">下行命令结束符</label>
+            <select id="selectTerminator" class="select">
+              <option value="literal">字面字符 /r/n（与原文档和 ble_gui.py 预设一致）</option>
+              <option value="crlf">标准回车换行 \r\n (0x0D 0x0A)</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="selectPadLength">频率 / 偏置补位长度</label>
+            <select id="selectPadLength" class="select">
+              <option value="4">4 位（0000，与示例及 ble_gui.py 一致）</option>
+              <option value="3">3 位（000，原文档文字说明备选）</option>
+            </select>
+          </div>
+
+          <div class="field-group" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div>
+              <label class="field-label" for="inputMaxPacketBytes">单包上限 (字节)</label>
+              <input id="inputMaxPacketBytes" class="input mono" type="number" inputmode="numeric" min="10" max="240" value="20" />
+            </div>
+            <div>
+              <label class="field-label" for="inputPacketDelay">分包间隔 (ms)</label>
+              <input id="inputPacketDelay" class="input mono" type="number" inputmode="numeric" min="0" max="500" step="10" value="60" />
+            </div>
+          </div>
+
+          <div class="switch-row">
+            <div>
+              <div class="field-label">连接期间保持屏幕常亮 (Wake Lock)</div>
+              <div class="field-hint">防止安卓手机自动锁屏导致网页蓝牙断开</div>
+            </div>
+            <input id="chkKeepScreenAwake" type="checkbox" checked />
+          </div>
+
+          <div class="switch-row">
+            <div>
+              <div class="field-label">下发刺激处方前弹窗二次确认</div>
+              <div class="field-hint">防止触屏误触；停止 (0,3) 与阻抗检测 (0,5) 无需确认</div>
+            </div>
+            <input id="chkConfirmBeforeSend" type="checkbox" checked />
+          </div>
+
+          <div class="switch-row">
+            <div>
+              <div class="field-label">阻抗过高 / 电极开路提示音</div>
+              <div class="field-hint">收到状态 4 或阻抗 ≥ 40 kΩ 时发出轻提示音</div>
+            </div>
+            <input id="chkHighImpSound" type="checkbox" checked />
+          </div>
+
+          <div class="switch-row">
+            <div>
+              <div class="field-label">解锁非 tDCS 模式选项 (tACS / CES)</div>
+              <div class="field-hint">MBM-IV101 为单通道 tDCS，默认锁定 ID=1 防误选</div>
+            </div>
+            <input id="chkAllowOtherModes" type="checkbox" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 原始收发终端 -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">原始 BLE 收发终端</h2>
+            <div class="card-subtitle">实时查看底层分包发送、设备原始上报与协议解析结果</div>
+          </div>
+          <div class="conn-actions">
+            <button id="btnTestBleGuiPreset" class="btn btn-sm btn-outline" type="button" disabled>发示例 3 包</button>
+            <button id="btnSendIntoDebug" class="btn btn-sm btn-outline" type="button" disabled>INTO_DEBUG</button>
+            <button id="btnSendTestStr" class="btn btn-sm btn-outline" type="button" disabled>TEST</button>
+            <button id="btnCopyLog" class="btn btn-sm btn-ghost" type="button">复制日志</button>
+            <button id="btnClearLog" class="btn btn-sm btn-ghost" type="button">清空</button>
+          </div>
+        </div>
+
+        <div id="consoleBox" class="console-box" aria-live="polite"></div>
+
+        <div class="raw-send-bar">
+          <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-secondary);">
+            <input id="chkRawHex" type="checkbox" /> Hex
+          </label>
+          <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-secondary);">
+            <input id="chkRawAutoSplit" type="checkbox" checked /> ≤20B 分包
+          </label>
+          <input id="inputRawSend" class="input mono" type="text" placeholder="输入自定义测试字符串或 Hex" />
+          <button id="btnRawSend" class="btn btn-primary" type="button" disabled>发送</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer-disclaimer">
+      仅供个人自用 · MBM-IV101 参数限幅 100~1300 μA · 请严格遵循说明书与专业医嘱
+    </footer>
+  </main>
+
+  <!-- 手机端刺激运行中浮动紧急停止条 -->
+  <div id="mobileRunningDock" class="mobile-running-dock" aria-live="polite">
+    <div class="dock-metrics">
+      <span>运行中</span>
+      <strong id="dockCurrent" class="mono">-- μA</strong>
+      <span id="dockTimer" class="mono">00:00</span>
+    </div>
+    <button id="btnDockStop" class="btn btn-sm btn-danger" type="button">停止刺激</button>
+  </div>
+
+  <!-- 手机端固定底部导航栏 -->
+  <nav class="mobile-nav" aria-label="移动端主导航">
+    <button class="mobile-nav-btn active" data-tab="control" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      <span>控制</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="presets" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+      <span>处方</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="history" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span>记录</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="debug" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>调试</span>
+    </button>
+  </nav>
+
+  <!-- 二次确认安全弹窗 -->
+  <div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="confirmTitle">确认下发刺激处方</h3>
+        <button id="btnModalClose" class="btn btn-sm btn-ghost" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="confirmSubtitle" style="font-size: 13px; color: var(--text-secondary);"></div>
+        <div class="confirm-grid">
+          <div class="confirm-item">
+            <div class="confirm-item-label">指令类型</div>
+            <div id="confirmCmd" class="confirm-item-val">--</div>
+          </div>
+          <div class="confirm-item">
+            <div class="confirm-item-label">设备模式</div>
+            <div id="confirmMode" class="confirm-item-val">tDCS</div>
+          </div>
+          <div class="confirm-item">
+            <div class="confirm-item-label">设定电流</div>
+            <div id="confirmCurrent" class="confirm-item-val mono">-- μA</div>
+          </div>
+          <div class="confirm-item">
+            <div class="confirm-item-label">设定时长</div>
+            <div id="confirmDuration" class="confirm-item-val mono">--</div>
+          </div>
+        </div>
+        <div class="safety-note">
+          请确认电极片海绵已充分润湿、贴合牢固且位置正确；刺激过程中如感明显刺痛、灼热或头晕，请立即点击“停止刺激”或关闭主机电源。
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnModalCancel" class="btn btn-outline" type="button">取消</button>
+        <button id="btnModalConfirm" class="btn btn-primary" type="button">确认下发</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast 容器 -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

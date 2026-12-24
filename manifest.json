@@ -1,0 +1,17 @@
+{
+  "name": "爱君仪 MBM-IV101 tDCS 控制台",
+  "short_name": "tDCS控制台",
+  "description": "爱君仪经颅直流电刺激仪 (MBM-IV101 家用版) Web Bluetooth 个人控制台",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f3f6f9",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -43,6 +43,8 @@ export const DEFAULT_SETTINGS = {
   namePrefix: '',
   preferredTxUuid: '',
   preferredRxUuid: '',
+  lastNativeDeviceId: '',
+  lastNativeDeviceName: '',
   writeMode: 'auto', // 'auto' | 'withoutResponse' | 'withResponse'
   confirmBeforeSend: true,
   allowOtherModes: false, // 默认锁定 tDCS (ID=1) 防止误切 TACS/CES

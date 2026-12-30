@@ -94,6 +94,7 @@ function init() {
   checkEnvironment();
   applySettingsToInputs();
   bindEvents();
+  updateQuickReconnectButton();
   renderQuickPresets();
   renderPresetsGrid();
   renderHistoryTable();
@@ -101,12 +102,22 @@ function init() {
   updateTimerDisplay();
   registerServiceWorker();
 
-  appendConsole('info', '爱君仪 MBM-IV101 个人控制台已就绪。可点击“连接蓝牙”连接真机，或点“仿真演练”预览完整流程。');
+  appendConsole(
+    'info',
+    BleManager.isNativeCapacitor()
+      ? '爱君仪 MBM-IV101 安卓原生客户端已就绪（原生 BLE 通道）。点“连接蓝牙”即可扫描 DEV7。'
+      : '爱君仪 MBM-IV101 个人控制台已就绪。可点击“连接蓝牙”连接真机，或点“仿真演练”预览完整流程。'
+  );
 }
 
 function checkEnvironment() {
   const banner = $('envBanner');
   const text = $('envBannerText');
+  if (BleManager.isNativeCapacitor()) {
+    // 安卓原生 App 通过 MainActivity FLAG_KEEP_SCREEN_ON 原生防休眠
+    $('wakeLockBadge').classList.add('active');
+    return;
+  }
   if (!BleManager.isSecureContext()) {
     const origin = window.location.origin;
     banner.classList.remove('hidden');
@@ -122,6 +133,7 @@ function checkEnvironment() {
 }
 
 function registerServiceWorker() {
+  if (BleManager.isNativeCapacitor()) return;
   if ('serviceWorker' in navigator && window.isSecureContext) {
     navigator.serviceWorker.register('./sw.js').catch(() => {
       // 本地开发或不支持 SW 时静默忽略
@@ -141,6 +153,7 @@ function bindEvents() {
   $('btnGoDebug').addEventListener('click', () => switchTab('debug'));
 
   // 连接控制
+  $('btnQuickReconnect').addEventListener('click', handleQuickReconnectNative);
   $('btnConnectBle').addEventListener('click', handleConnectReal);
   $('btnConnectSim').addEventListener('click', handleConnectSim);
   $('btnConnectSimDebug').addEventListener('click', handleConnectSim);
@@ -502,23 +515,68 @@ function updateSetting(key, value) {
 //  连接与服务管理
 // ============================================================
 
+function updateQuickReconnectButton() {
+  const btn = $('btnQuickReconnect');
+  const canQuick =
+    BleManager.isNativeCapacitor() &&
+    !state.connected &&
+    Boolean(state.settings.lastNativeDeviceId);
+
+  if (canQuick) {
+    const label = state.settings.lastNativeDeviceName || 'DEV7';
+    btn.textContent = `回连 ${label}`;
+    btn.style.display = 'inline-flex';
+    $('btnConnectBle').textContent = '扫描';
+    $('btnConnectBle').className = 'btn btn-outline';
+  } else {
+    btn.style.display = 'none';
+    $('btnConnectBle').textContent = '连接蓝牙';
+    $('btnConnectBle').className = 'btn btn-primary';
+  }
+}
+
 async function handleConnectReal() {
   try {
     const customServiceUuids = parseCustomServiceUuids(state.settings.customServiceUuidsText);
-    await ble.connectReal({
+    const res = await ble.connectReal({
       customServiceUuids,
       namePrefix: state.settings.namePrefix || '',
       preferredTxUuid: state.settings.preferredTxUuid || '',
       preferredRxUuid: state.settings.preferredRxUuid || '',
     });
+    if (BleManager.isNativeCapacitor() && res?.deviceId) {
+      updateSetting('lastNativeDeviceId', res.deviceId);
+      updateSetting('lastNativeDeviceName', res.deviceName || res.deviceId);
+    }
     toast(`已连接设备：${ble.deviceName}`, 'success');
   } catch (err) {
-    if (err.name === 'NotFoundError') {
-      appendConsole('info', '用户取消了蓝牙设备选择');
+    const msg = String(err?.message || err || '');
+    if (err?.name === 'NotFoundError' || /cancel/i.test(msg)) {
+      appendConsole('info', '已取消蓝牙设备选择');
       return;
     }
-    appendConsole('error', `蓝牙连接失败: ${err.message}`);
-    toast(err.message, 'error');
+    appendConsole('error', `蓝牙连接失败: ${msg}`);
+    toast(msg || '蓝牙连接失败', 'error');
+  }
+}
+
+async function handleQuickReconnectNative() {
+  const deviceId = state.settings.lastNativeDeviceId;
+  const deviceName = state.settings.lastNativeDeviceName;
+  if (!deviceId) return handleConnectReal();
+  try {
+    toast(`正在直连 ${deviceName || deviceId}...`, 'info');
+    await ble.connectRememberedNative({
+      deviceId,
+      deviceName,
+      preferredTxUuid: state.settings.preferredTxUuid || '',
+      preferredRxUuid: state.settings.preferredRxUuid || '',
+    });
+    toast(`已回连设备：${ble.deviceName}`, 'success');
+  } catch (err) {
+    const msg = String(err?.message || err || '');
+    appendConsole('error', `一键回连失败: ${msg}，可点“扫描”重新搜索设备`);
+    toast(`回连失败，请确认主机已开机或点“扫描”重试`, 'error');
   }
 }
 
@@ -572,6 +630,7 @@ function handleBleStateChange(info) {
   $('btnConnectBle').style.display = info.connected ? 'none' : 'inline-flex';
   $('btnDisconnect').style.display = info.connected ? 'inline-flex' : 'none';
   $('btnDisconnect').disabled = !info.connected;
+  updateQuickReconnectButton();
 
   const canSend = info.connected && (info.mode === 'simulator' || Boolean(info.txUuid));
   [
@@ -1383,8 +1442,29 @@ function handleExportJson() {
   toast('已导出 JSON 文件', 'success');
 }
 
-function downloadBlob(content, filename, mimeType) {
+async function downloadBlob(content, filename, mimeType) {
   const blob = new Blob([content], { type: mimeType });
+
+  // 安卓原生 WebView 优先调用系统分享面板或剪贴板兜底，避免 <a download> 静默无响应
+  if (BleManager.isNativeCapacitor()) {
+    try {
+      const file = new File([blob], filename, { type: mimeType });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: filename });
+        return;
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard.writeText(content);
+      toast(`已复制 ${filename} 内容到剪贴板，可粘贴保存`, 'success');
+      return;
+    } catch {
+      // 继续尝试标准下载链接
+    }
+  }
+
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

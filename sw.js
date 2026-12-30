@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tdcs-mbm-iv101-v5';
+const CACHE_NAME = 'tdcs-mbm-iv101-v6';
 const ASSETS = [
   './',
   './index.html',
